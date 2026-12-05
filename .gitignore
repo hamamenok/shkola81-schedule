@@ -1,11 +1,5 @@
-# Cloudflare / Wrangler
-.wrangler/
-worker/.wrangler/
-.dev.vars
-.env
-
 # Снимок расписания генерируется при сборке
-web/data/
+.publish/
 .cache/
 
 # Node

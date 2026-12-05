@@ -1,7 +1,7 @@
-import { access, copyFile, cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseTelegramHtml } from '../worker/src/parser.js';
+import { parseTelegramHtml } from './telegram-parser.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TELEGRAM_URL = 'https://t.me/s/shkila81';
@@ -16,12 +16,12 @@ function argValue(name) {
   return index >= 0 ? args[index + 1] : null;
 }
 
-const siteDir = argValue('--site');
 const inputFile = argValue('--input');
 const imageCacheDir = argValue('--images');
-const outFile = siteDir
-  ? path.resolve(siteDir, 'data/schedule.json')
-  : path.resolve(argValue('--out') || path.join(ROOT, 'web/data/schedule.json'));
+// Публичный базовый URL для картинок (GitHub Releases).
+// Без него картинки остаются относительными data/images/.
+const assetBase = (argValue('--asset-base') || '').replace(/\/+$/, '');
+const outFile = path.resolve(argValue('--out') || path.join(ROOT, '.publish/schedule.json'));
 
 async function fetchTelegram() {
   let lastError = null;
@@ -140,7 +140,7 @@ async function cacheImages(items) {
         }
       }
 
-      item.imageUrl = `data/images/${name}`;
+      item.imageUrl = assetBase ? `${assetBase}/${name}` : `data/images/${name}`;
       names.push(name);
     }
   }
@@ -153,28 +153,16 @@ async function main() {
   const payload = await readPayload();
   const names = await cacheImages(payload.items);
 
-  if (siteDir) {
-    await cp(path.join(ROOT, 'web'), path.resolve(siteDir), { recursive: true });
-
-    if (names.length) {
-      const targetDir = path.resolve(siteDir, 'data/images');
-      await mkdir(targetDir, { recursive: true });
-      await Promise.all(names.map((name) => copyFile(
-        path.join(path.resolve(imageCacheDir), name),
-        path.join(targetDir, name),
-      )));
-    }
-  }
-
   await mkdir(path.dirname(outFile), { recursive: true });
   const tempFile = `${outFile}.tmp`;
   await writeFile(tempFile, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
   await rename(tempFile, outFile);
 
   const posts = payload.items.length;
-  const local = payload.items.filter((item) => String(item.imageUrl).startsWith('data/images/')).length;
+  const hostedPrefix = assetBase ? `${assetBase}/` : 'data/images/';
+  const hosted = payload.items.filter((item) => String(item.imageUrl).startsWith(hostedPrefix)).length;
 
-  console.log(`schedule: ${posts} posts, ${local} local images`);
+  console.log(`schedule: ${posts} posts, ${hosted} hosted images, ${names.length} cached`);
   console.log(`written: ${outFile}`);
   console.log(`latest: ${payload.items[posts - 1].targetDate || 'без даты'}`);
 }

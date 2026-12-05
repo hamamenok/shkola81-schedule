@@ -1,0 +1,94 @@
+name: Publish schedule data and app
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # Свежий снимок расписания каждые 20 минут.
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-data
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+
+      - name: Fetch schedule index
+        run: node scripts/fetch-schedule.mjs --out .publish/schedule.json
+
+      - name: Image cache key
+        id: images
+        run: |
+          node -e "const d = require('./.publish/schedule.json'); const c = require('crypto'); const h = c.createHash('sha1').update(JSON.stringify(d.items.map(i => i.id))).digest('hex').slice(0, 16); process.stdout.write('hash=' + h + '\n');" >> "$GITHUB_OUTPUT"
+
+      - name: Restore image cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .publish/images
+          key: schedule-images-${{ steps.images.outputs.hash }}
+          restore-keys: |
+            schedule-images-
+
+      - name: Download images and build release data
+        run: >
+          node scripts/fetch-schedule.mjs
+          --input .publish/schedule.json
+          --images .publish/images
+          --asset-base "https://github.com/${{ github.repository }}/releases/download/data"
+          --out .publish/schedule.json
+
+      - name: Publish data release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view data --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create data --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Данные расписания" \
+              --notes "Автоматический снимок расписания @shkila81. Обновляется каждые 20 минут."
+
+          gh release upload data .publish/schedule.json .publish/images/* \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+          # Удаляем картинки, которых больше нет в актуальном снимке.
+          keep="schedule.json"
+          for file in .publish/images/*; do
+            keep="$keep $(basename "$file")"
+          done
+
+          gh release view data --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | [.id, .name] | @tsv' |
+          while IFS=$'\t' read -r id name; do
+            case " $keep " in
+              *" $name "*) ;;
+              *) gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" ;;
+            esac
+          done
+
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view app --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create app --repo "$GITHUB_REPOSITORY" \
+              --title "Расписание 81 — приложение" \
+              --notes "Android-приложение «Расписание 81». Скачайте Raspisanie81.apk ниже."
+
+          gh release upload app dist/Raspisanie81.apk \
+            --repo "$GITHUB_REPOSITORY" --clobber

@@ -15,7 +15,7 @@
 
 ## Установка на телефон
 
-1. Перекинь `Raspisanie81.apk` на Android-телефон (кабель, облако, мессенджер).
+1. Скачай APK: https://github.com/hamamenok/shkola81-schedule/releases/download/app/Raspisanie81.apk
 2. Открой файл на телефоне.
 3. Разреши установку из неизвестных источников, если система попросит.
 4. Готово — иконка «Расписание 81» появится в меню.
@@ -28,10 +28,10 @@
 
 ## Откуда берутся данные
 
-- **Основной источник** — зеркало на GitHub Pages:
-  `https://hamamenok.github.io/shkola81-schedule/data/schedule.json`.
-  Оно работает в сетях, где заблокированы Telegram и Cloudflare, и отдаёт готовый
-  JSON вместе с фотографиями с того же домена.
+- **Основной источник** — снимок в GitHub Releases:
+  `https://github.com/hamamenok/shkola81-schedule/releases/download/data/schedule.json`.
+  Он работает в сетях, где заблокирован Telegram, и отдаёт готовый JSON вместе
+  с фотографиями из того же релиза.
 - **Резервный источник** — публичная веб-версия канала: `https://t.me/s/shkila81`.
   Если телефон видит Telegram, фото загружаются напрямую с CDN одним быстрым запросом.
 - **Второй резерв** — публичный RSS-мост: `https://tg.i-c-a.su/rss/shkila81`.
@@ -61,7 +61,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 > powershell -ExecutionPolicy Bypass -File "$link\build.ps1"
 > ```
 
-Результат — `Raspisanie81.apk` в корне проекта.
+Результат — `Raspisanie81.apk` в корне проекта. Чтобы обновить релиз, скопируй его
+в `dist/Raspisanie81.apk` в корне репозитория и сделай push в `main`.
 
 ## Структура
 

@@ -1,66 +1,53 @@
 # Расписание школы №81
 
-Мобильное веб-приложение с расписанием школы №81 (Нижний Тагил). Источник данных —
+Android-приложение с расписанием школы №81 (Нижний Тагил). Источник данных —
 Telegram-канал [@shkila81](https://t.me/shkila81). Приложение ничего не придумывает:
 показываются только те расписания и изменения, которые опубликовала школа.
 
-- Сайт: https://shkola81-schedule.pages.dev
-- Зеркало (GitHub Pages): https://hamamenok.github.io/shkola81-schedule/
-- API: https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule
+- **Скачать приложение:** https://github.com/hamamenok/shkola81-schedule/releases/download/app/Raspisanie81.apk
+- **Все релизы:** https://github.com/hamamenok/shkola81-schedule/releases
+- **Данные расписания:** https://github.com/hamamenok/shkola81-schedule/releases/download/data/schedule.json
 
-> Зеркало нужно на случай, если провайдер блокирует домены Cloudflare.
-> Оно полностью статическое: GitHub Action каждые 20 минут забирает публикации
-> из Telegram, скачивает фото расписания и кладёт всё в `data/` зеркала.
+Сайт и Cloudflare больше не используются: проект полностью переведён на приложение.
+
+## Как это работает
+
+GitHub Action каждые 20 минут забирает публикации из Telegram, скачивает фотографии
+расписания и публикует снимок в релиз `data` (JSON + изображения). Приложение при
+запуске загружает этот снимок, поэтому работает в сетях, где Telegram заблокирован.
+Если GitHub недоступен, приложение пробует прямую веб-версию канала и RSS-мост.
 
 ## Возможности
 
-- Короткая лента по дням: по умолчанию только вчера, сегодня и завтра,
-  карточки листаются горизонтально. Остальные даты включаются в настройках.
-- Выбор класса: 5А–11А. Расписание и фото подстраиваются под выбранный класс,
-  а в полноэкранном просмотре нужная колонка сразу приближается.
-- Просмотр фото расписания на весь экран с масштабированием и выбором класса.
-- Виджет текущего урока: звонки 1–8, обратный отсчёт и прогресс.
-- Настройки: системная / светлая / тёмная тема, пять акцентных цветов,
-  уменьшение анимаций, показ других дат, обновление и очистка кэша,
-  раздел «О приложении».
-- PWA: установка на телефон, офлайн-кэш, автоматическое обновление данных.
-- Android-приложение: APK можно скачать прямо с сайта — `download/Raspisanie81.apk`.
+- Список расписаний: день недели, дата, время публикации, метки «Сегодня» / «Завтра».
+- Полноэкранный просмотр фото с зумом, перетаскиванием и двойным тапом.
+- Кэш в памяти и на диске — открытые фото доступны и без интернета.
+- Автообновление при запуске и при возврате в приложение (если данным больше 30 минут).
+- Ручное обновление кнопкой и кнопка «Поделиться» со ссылкой на публикацию.
 
 ## Структура
 
-- `web/` — статическое приложение (HTML, CSS, JS, manifest, service worker, иконки).
-- `worker/` — Cloudflare Worker, который парсит Telegram-канал и отдаёт JSON API.
-- `worker/src/parser.js` — общий парсер публикаций Telegram (воркер и зеркало).
-- `scripts/fetch-schedule.mjs` — сборка снимка расписания и кэш фото для зеркала.
-- `shkola81-android/` — Android-клиент.
-- `.github/workflows/deploy.yml` — деплой Worker и Pages при push в `main`.
-- `.github/workflows/pages.yml` — зеркало на GitHub Pages, обновляется по расписанию.
+- `shkola81-android/` — Android-клиент (сборка без Gradle, см. его README).
+- `scripts/fetch-schedule.mjs` — сборка снимка расписания и кэш фото для релиза.
+- `scripts/telegram-parser.js` — парсер публикаций Telegram.
+- `.github/workflows/publish.yml` — публикация данных и APK в GitHub Releases.
+- `dist/Raspisanie81.apk` — актуальный APK, который workflow загружает в релиз `app`.
 
-## Локальный запуск
+## Сборка приложения
 
-Любой статический сервер в папке `web`, например:
+Требуются Android SDK (build-tools 36, platform android-35) и JDK из Android Studio.
 
 ```powershell
-npx serve web
+powershell -ExecutionPolicy Bypass -File .\shkola81-android\build.ps1
 ```
 
-Приложение обращается к опубликованному API, поэтому отдельный запуск Worker
-нужен только при изменении парсера.
+Готовый `Raspisanie81.apk` появится в `shkola81-android/`. Скопируйте его в
+`dist/Raspisanie81.apk` и сделайте push в `main` — workflow обновит релиз `app`.
+Подробности и обход проблемы с кириллицей в пути — в
+[shkola81-android/README.md](shkola81-android/README.md).
 
-## Деплой
+## Обновление данных
 
-Push в `main` запускает GitHub Actions. В настройках репозитория должны быть секреты:
-
-- `CLOUDFLARE_API_TOKEN` — токен с правами Cloudflare Pages и Workers Scripts.
-- `CLOUDFLARE_ACCOUNT_ID` — идентификатор аккаунта Cloudflare.
-
-Зеркало на GitHub Pages настраивается без секретов: `Settings → Pages → Source:
-GitHub Actions`. Cron-запуск `Deploy mirror to GitHub Pages` обновляет данные.
-Фото расписания скачиваются в кэш Actions и раздаются с того же домена, поэтому
-зеркало не зависит от доступности `telesco.pe`. GitHub отключает cron после
-60 дней без коммитов — если зеркало перестанет обновляться, достаточно любого
-push в `main`. Снимок расписания для Cloudflare Pages (`data/schedule.json`)
-собирается тем же скриптом при деплое и используется как резерв, если API
-недоступен.
-
-Подробности по Cloudflare — в [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md).
+Push в `main` или cron-запуск workflow `Publish schedule data and app` обновляет
+релиз `data`. GitHub отключает cron после 60 дней без коммитов — если данные
+перестанут обновляться, достаточно любого push в `main`.

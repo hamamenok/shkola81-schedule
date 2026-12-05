@@ -29,11 +29,11 @@ import java.util.TimeZone;
 /** Загрузка расписания и локальный кэш. */
 public final class ScheduleRepository {
 
-    /** Зеркало на GitHub Pages: работает там, где Cloudflare и Telegram заблокированы. */
+    /** Снимок расписания в GitHub Releases: работает там, где Telegram заблокирован. */
     public static final String MIRROR_URL =
-            "https://hamamenok.github.io/shkola81-schedule/data/schedule.json";
+            "https://github.com/hamamenok/shkola81-schedule/releases/download/data/schedule.json";
     public static final String MIRROR_BASE =
-            "https://hamamenok.github.io/shkola81-schedule/";
+            "https://github.com/hamamenok/shkola81-schedule/releases/download/data/";
     /** Публичный RSS-мост канала: работает даже там, где Telegram заблокирован. */
     public static final String RSS_URL = "https://tg.i-c-a.su/rss/shkila81";
     /** Прямая публичная веб-версия канала (резервный источник). */
@@ -68,7 +68,7 @@ public final class ScheduleRepository {
     public static Result fetch(Context context) {
         Exception firstError = null;
 
-        // 1. Зеркало на GitHub Pages — самый надёжный путь в заблокированных сетях.
+        // 1. Снимок в GitHub Releases — самый надёжный путь в заблокированных сетях.
         try {
             List<ScheduleItem> items = fetchMirror();
             if (!items.isEmpty()) return new Result(items, "mirror", null);
