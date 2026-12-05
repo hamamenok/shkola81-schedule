@@ -1,0 +1,23 @@
+name: diag
+
+on:
+  push:
+    paths:
+      - '.github/workflows/diag.yml'
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check API
+        run: |
+          echo "--- worker api ---"
+          curl -sS -m 40 -o /tmp/api.json -w "code=%{http_code} time=%{time_total} size=%{size_download}\n" "https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule" || true
+          wc -c /tmp/api.json || true
+          head -c 160 /tmp/api.json || true
+          echo
+          echo "--- pages ---"
+          curl -sS -m 40 -o /tmp/index.html -w "code=%{http_code} time=%{time_total} size=%{size_download}\n" "https://shkola81-schedule.pages.dev/" || true
+          head -c 120 /tmp/index.html || true
+          echo
