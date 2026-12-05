@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Keep pinned GitHub Actions up to date (security patches for the supply chain).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
