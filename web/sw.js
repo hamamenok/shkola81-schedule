@@ -1,12 +1,12 @@
-﻿const VERSION = 'v10';
+﻿const VERSION = 'v11';
 const SHELL_CACHE = `shkola81-shell-${VERSION}`;
 const RUNTIME_CACHE = `shkola81-runtime-${VERSION}`;
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=10',
-  './app.js?v=10',
+  './style.css?v=11',
+  './app.js?v=11',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -58,7 +58,8 @@ self.addEventListener('fetch', (event) => {
 
 async function networkFirstNavigation(request) {
   try {
-    const response = await fetch(request);
+    // Обходим HTTP-кэш, чтобы новая версия страницы подхватывалась сразу.
+    const response = await fetch(request, { cache: 'reload' });
     if (response.ok) {
       const cache = await caches.open(SHELL_CACHE);
       cache.put('./index.html', response.clone());

@@ -1199,7 +1199,7 @@
 
     if (!allowed) return;
 
-    navigator.serviceWorker.register('sw.js').catch(() => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {
       // Офлайн-режим не критичен для работы сайта.
     });
   }
