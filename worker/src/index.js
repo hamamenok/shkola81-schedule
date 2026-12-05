@@ -22,7 +22,7 @@ export default {
     }
 
     if (url.pathname === '/api/schedule' || url.pathname === '/api/schedule/') {
-      return handleSchedule(ctx);
+      return handleSchedule();
     }
 
     if (url.pathname === '/' || url.pathname === '/health') {
@@ -37,36 +37,26 @@ export default {
   },
 };
 
-async function handleSchedule(ctx) {
-  const cacheKey = new Request('https://shkola81-cache.internal/api/schedule', {
-    method: 'GET',
-  });
-
-  let cache = null;
-  let cached = null;
-
+async function handleSchedule() {
   try {
-    cache = caches.default;
-    cached = await cache.match(cacheKey);
-  } catch (error) {
-    // Кэш Cloudflare может быть недоступен — работаем без него.
-  }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
 
-  const cachedAt = Number(cached?.headers.get('x-cached-at') || 0);
+    let tgRes;
 
-  if (cached && Date.now() - cachedAt < CACHE_SECONDS * 1000) {
-    return cached;
-  }
-
-  try {
-    const tgRes = await fetch(TELEGRAM_URL, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
-          '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
-      },
-      cf: { cacheTtl: CACHE_SECONDS, cacheEverything: true },
-    });
+    try {
+      tgRes = await fetch(TELEGRAM_URL, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+            '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
+        },
+        signal: controller.signal,
+        cf: { cacheTtl: CACHE_SECONDS, cacheEverything: true },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
 
     if (!tgRes.ok) {
       throw new Error(`Telegram responded with ${tgRes.status}`);
@@ -74,20 +64,11 @@ async function handleSchedule(ctx) {
 
     const html = await tgRes.text();
     const items = parseTelegramHtml(html);
-    const response = json(items, 200, {
-      'Cache-Control': `public, max-age=${CACHE_SECONDS}, s-maxage=${CACHE_SECONDS}`,
-      'x-cached-at': String(Date.now()),
+
+    return json(items, 200, {
+      'Cache-Control': `public, max-age=120, s-maxage=${CACHE_SECONDS}`,
     });
-
-    if (ctx?.waitUntil && cache) {
-      ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => {}));
-    }
-
-    return response;
   } catch (error) {
-    // Если Telegram временно недоступен, лучше отдать прошлый ответ, чем ошибку.
-    if (cached) return cached;
-
     return json({
       error: 'Не удалось получить расписание из Telegram',
       details: error instanceof Error ? error.message : String(error),
