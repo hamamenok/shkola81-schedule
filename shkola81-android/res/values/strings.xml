@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Расписание 81</string>
+    <string name="subtitle">Школа №81 • Нижний Тагил</string>
+    <string name="refresh">Обновить</string>
+    <string name="updated_at">Обновлено: %1$s</string>
+    <string name="published_at">опубликовано %1$s</string>
+    <string name="empty_title">Расписаний пока нет</string>
+    <string name="empty_text">Не удалось загрузить расписание. Проверьте интернет и попробуйте ещё раз.</string>
+    <string name="loading">Загрузка…</string>
+    <string name="today">Сегодня</string>
+    <string name="tomorrow">Завтра</string>
+    <string name="share">Поделиться</string>
+    <string name="back">Назад</string>
+    <string name="no_internet">Нет подключения к интернету</string>
+    <string name="from_telegram">Источник: Telegram-канал @shkila81</string>
+</resources>

@@ -1,0 +1,23 @@
+# Cloudflare / Wrangler
+.wrangler/
+worker/.wrangler/
+.dev.vars
+.env
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Android build artifacts
+shkola81-android/build/
+shkola81-android/*.apk
+shkola81-android/*.apk.idsig
+shkola81-android/debug.keystore
+
+# Pairing QR codes may contain tokens
+qr-*.png
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
