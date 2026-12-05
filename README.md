@@ -26,7 +26,8 @@ Telegram-канал [@shkila81](https://t.me/shkila81). Приложение н�
 
 - `web/` — статическое приложение (HTML, CSS, JS, manifest, service worker, иконки).
 - `worker/` — Cloudflare Worker, который парсит Telegram-канал и отдаёт JSON API.
-- `scripts/fetch-schedule.mjs` — общий парсер для воркера и GitHub Pages.
+- `worker/src/parser.js` — общий парсер публикаций Telegram (воркер и зеркало).
+- `scripts/fetch-schedule.mjs` — сборка снимка расписания и кэш фото для зеркала.
 - `shkola81-android/` — Android-клиент.
 - `.github/workflows/deploy.yml` — деплой Worker и Pages при push в `main`.
 - `.github/workflows/pages.yml` — зеркало на GitHub Pages, обновляется по расписанию.
@@ -51,7 +52,11 @@ Push в `main` запускает GitHub Actions. В настройках реп
 
 Зеркало на GitHub Pages настраивается без секретов: `Settings → Pages → Source:
 GitHub Actions`. Cron-запуск `Deploy mirror to GitHub Pages` обновляет данные.
-Снимок расписания для Cloudflare Pages (`data/schedule.json`) собирается тем же
-скриптом при деплое и используется как резерв, если API недоступен.
+Фото расписания скачиваются в кэш Actions и раздаются с того же домена, поэтому
+зеркало не зависит от доступности `telesco.pe`. GitHub отключает cron после
+60 дней без коммитов — если зеркало перестанет обновляться, достаточно любого
+push в `main`. Снимок расписания для Cloudflare Pages (`data/schedule.json`)
+собирается тем же скриптом при деплое и используется как резерв, если API
+недоступен.
 
 Подробности по Cloudflare — в [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md).
