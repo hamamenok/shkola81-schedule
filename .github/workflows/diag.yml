@@ -12,12 +12,44 @@ jobs:
     steps:
       - name: Check API
         run: |
-          echo "--- worker api ---"
-          curl -sS -m 40 -o /tmp/api.json -w "code=%{http_code} time=%{time_total} size=%{size_download}\n" "https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule" || true
-          wc -c /tmp/api.json || true
-          head -c 160 /tmp/api.json || true
-          echo
-          echo "--- pages ---"
-          curl -sS -m 40 -o /tmp/index.html -w "code=%{http_code} time=%{time_total} size=%{size_download}\n" "https://shkola81-schedule.pages.dev/" || true
-          head -c 120 /tmp/index.html || true
-          echo
+          set -o pipefail
+          {
+            echo "## API diag $(date -u +%FT%TZ)"
+            echo '```'
+            echo "--- worker root ---"
+            curl -sS -m 40 -w "\ncode=%{http_code} time=%{time_total} size=%{size_download}\n" \
+              "https://shkola81-schedule-worker.morennoaroslav.workers.dev/" || true
+            echo "--- worker api ---"
+            curl -sS -m 40 -o /tmp/api.json -w "code=%{http_code} time=%{time_total} size=%{size_download}\n" \
+              "https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule?d=$(date +%s)" || true
+            echo "downloaded=$(wc -c < /tmp/api.json) bytes"
+            head -c 200 /tmp/api.json || true
+            echo
+            node -e '
+              const fs = require("fs");
+              const raw = fs.readFileSync("/tmp/api.json", "utf8");
+              try {
+                const data = JSON.parse(raw);
+                const items = Array.isArray(data) ? data : (data.items || []);
+                console.log("json=ok count=" + items.length);
+                if (items[0]) {
+                  console.log("keys=" + Object.keys(items[0]).join(","));
+                  console.log("first=" + JSON.stringify({
+                    id: items[0].id,
+                    targetDate: items[0].targetDate,
+                    weekday: items[0].weekday,
+                    isChange: items[0].isChange,
+                    title: (items[0].title || "").slice(0, 80),
+                  }));
+                  console.log("dates=" + items.map(i => i.targetDate).join(" "));
+                }
+              } catch (e) {
+                console.log("json=ERR " + e.message);
+              }
+            ' || true
+            echo "--- pages ---"
+            curl -sS -m 40 -o /tmp/index.html -w "code=%{http_code} time=%{time_total} size=%{size_download}\n" \
+              "https://shkola81-schedule.pages.dev/" || true
+            grep -o 'app.js?v=[0-9]*' /tmp/index.html | head -1 || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
