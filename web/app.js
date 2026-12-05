@@ -3,17 +3,56 @@
 
   const WORKER_API = 'https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule';
   const STATIC_API = 'data/schedule.json';
-  const IS_GITHUB_PAGES = /\.github\.io$/i.test(window.location.hostname);
-  const API_SOURCES = IS_GITHUB_PAGES ? [STATIC_API, WORKER_API] : [WORKER_API, STATIC_API];
+  // Зеркало: статический JSON на том же origin быстрее и не зависит от Worker.
+  const IS_MIRROR = /\.github\.io$|\.is-a\.dev$/i.test(window.location.hostname);
+  const API_SOURCES = IS_MIRROR ? [STATIC_API, WORKER_API] : [WORKER_API, STATIC_API];
   const CACHE_KEY = 'shkola81_schedule_cache_v4';
   const THEME_KEY = 'shkola81_theme';
   const ACCENT_KEY = 'shkola81_accent';
   const MOTION_KEY = 'shkola81_motion';
+  const CLASS_KEY = 'shkola81_class';
+  const ALL_DATES_KEY = 'shkola81_all_dates';
   const SCHOOL_TZ = 'Asia/Yekaterinburg';
   const AUTO_REFRESH_MS = 30 * 60 * 1000;
   const CHANNEL_URL = 'https://t.me/shkila81';
 
   const ACCENTS = ['blue', 'violet', 'green', 'orange', 'rose'];
+
+  /*
+   * Классы школы и положение их колонок на фото-таблице расписания.
+   * Проценты — центр колонки по ширине снимка. Одно фото содержит все
+   * классы, поэтому выбранный класс показывается крупнее и по центру.
+   */
+  const CLASSES = [
+    { name: '5А', pos: 11.2 },
+    { name: '5Б', pos: 14.3 },
+    { name: '5В', pos: 17.5 },
+    { name: '5Г', pos: 20.7 },
+    { name: '5Д', pos: 23.8 },
+    { name: '6А', pos: 26.9 },
+    { name: '6Б', pos: 30.1 },
+    { name: '6В', pos: 33.3 },
+    { name: '6Г', pos: 36.4 },
+    { name: '6Д', pos: 39.6 },
+    { name: '7А', pos: 42.7 },
+    { name: '7Б', pos: 45.8 },
+    { name: '7В', pos: 48.9 },
+    { name: '7Г', pos: 52.1 },
+    { name: '8А', pos: 55.8 },
+    { name: '8Б', pos: 60.1 },
+    { name: '8В', pos: 64.3 },
+    { name: '8Г', pos: 68 },
+    { name: '8Д', pos: 71.8 },
+    { name: '9А', pos: 75.5 },
+    { name: '9Б', pos: 79.2 },
+    { name: '9В', pos: 82.9 },
+    { name: '9Г', pos: 86.6 },
+    { name: '10А', pos: 90.2 },
+    { name: '10Б', pos: 93.5 },
+    { name: '11А', pos: 96.6 },
+  ];
+
+  const CLASS_BY_NAME = new Map(CLASSES.map((item) => [item.name, item]));
 
   /*
    * Расписание звонков школы №81 (1–8 уроки).
@@ -54,6 +93,9 @@
     lastUpdated: 0,
     lastAttempt: 0,
     selection: new Map(),
+    selectedClass: '',
+    showAllDates: false,
+    focusToday: true,
   };
 
   const dom = {
@@ -80,12 +122,17 @@
     lessonSub: document.getElementById('lesson-sub'),
     lessonTimer: document.getElementById('lesson-timer'),
     lessonFill: document.getElementById('lesson-fill'),
+    classBar: document.getElementById('class-bar'),
+    classOptions: document.getElementById('class-options'),
+    classReset: document.getElementById('class-reset'),
+    dayNav: document.getElementById('day-nav'),
     settingsBtn: document.getElementById('settings-btn'),
     settings: document.getElementById('settings'),
     settingsClose: document.getElementById('settings-close'),
     themeOptions: Array.from(document.querySelectorAll('#theme-options [data-theme-value]')),
     accentOptions: Array.from(document.querySelectorAll('#accent-options [data-accent-value]')),
     motionToggle: document.getElementById('motion-toggle'),
+    allDatesToggle: document.getElementById('alldates-toggle'),
     bellList: document.getElementById('bell-list'),
     settingsRefresh: document.getElementById('settings-refresh'),
     settingsClear: document.getElementById('settings-clear'),
@@ -99,6 +146,8 @@
     lightboxHint: document.getElementById('lightbox-hint'),
     lightboxClose: document.getElementById('lightbox-close'),
     lightboxShare: document.getElementById('lightbox-share'),
+    lightboxClassRow: document.querySelector('.lightbox-class-row'),
+    lightboxClassSelect: document.getElementById('lightbox-class-select'),
     toast: document.getElementById('toast'),
   };
 
@@ -107,9 +156,12 @@
   let lightboxCloseTimer = 0;
   let settingsCloseTimer = 0;
   let initialZoomPending = false;
+  let pendingClassZoom = '';
   let lastFocusedElement = null;
   let activeLightboxItem = null;
   let deferredInstallPrompt = null;
+  let feedScrollTimer = 0;
+  let suppressFeedScroll = false;
 
   const zoom = {
     scale: 1,
@@ -130,12 +182,18 @@
   init();
 
   function init() {
+    state.selectedClass = readStoredClass();
+    state.showAllDates = readStorage(ALL_DATES_KEY) === '1';
+
     initTheme();
     initAccent();
     initMotion();
     initClock();
     initLesson();
     initSettings();
+    initClasses();
+    initDateSettings();
+    initFeedNav();
     initFilters();
     initRefresh();
     initLightbox();
@@ -414,7 +472,7 @@
   /* ------------------------------------------------------------------ */
 
   function render() {
-    const groups = getGroups();
+    const groups = getVisibleGroups();
 
     dom.count.textContent = groups.length ? String(groups.length) : '';
     const countLabel = groups.length
@@ -427,12 +485,14 @@
 
     if (state.loading && !state.items.length) {
       renderSkeletons();
+      renderDayNav([]);
       dom.empty.hidden = true;
       return;
     }
 
     if (!groups.length) {
       dom.feed.replaceChildren();
+      renderDayNav([]);
       updateEmptyState();
       return;
     }
@@ -443,13 +503,24 @@
     });
 
     dom.feed.replaceChildren(fragment);
+    renderDayNav(groups);
+    fitVisibleClassPhotos();
     updateEmptyState();
+
+    if (state.focusToday) {
+      state.focusToday = false;
+      focusFeedCard(0);
+    } else {
+      focusFeedCard(state.currentDiff);
+    }
   }
 
   function createCard(group, index) {
     const item = group.primary;
     const target = item.target;
-    const title = item.isChange ? 'Изменения в расписании' : 'Расписание';
+    const selectedClass = state.selectedClass;
+    const baseTitle = item.isChange ? 'Изменения в расписании' : 'Расписание';
+    const title = selectedClass ? `${baseTitle} · ${selectedClass}` : baseTitle;
     const subtitle = target
       ? `${target.weekday} · ${target.label}`
       : (item.title || 'Дата не указана');
@@ -457,6 +528,8 @@
     const imageAlt = target
       ? `${title} на ${target.label}`
       : title;
+    const classPos = selectedClass ? getClassPosition(selectedClass) : 50;
+    const photoClass = selectedClass ? ' is-class' : '';
 
     const hasChange = group.items.some((variant) => variant.isChange);
     const badges = [
@@ -484,6 +557,8 @@
     const card = document.createElement('article');
     card.className = `card${item.isChange ? ' is-change' : ''}`;
     card.style.animationDelay = `${Math.min(index, 6) * 35}ms`;
+    card.dataset.diff = group.diff === null || group.diff === undefined ? '' : String(group.diff);
+    card.dataset.key = group.key;
 
     card.innerHTML = `
       <div class="card-head">
@@ -499,15 +574,16 @@
 
       ${variants}
 
-      <button class="photo-btn" type="button" data-photo aria-label="${escapeHtml(`Открыть полностью: ${imageAlt}`)}">
-        <span class="photo-backdrop" style="background-image:url('${escapeHtml(item.imageUrl)}')" aria-hidden="true"></span>
+      <button class="photo-btn${photoClass}" type="button" data-photo style="--class-pos:${classPos}%" aria-label="${escapeHtml(`Открыть полностью: ${imageAlt}`)}">
+        <span class="photo-backdrop" style="background-image:url('${escapeHtml(item.imageUrl)}');background-position:${classPos}% center" aria-hidden="true"></span>
         <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(imageAlt)}" loading="lazy" decoding="async">
         <span class="photo-shade"></span>
+        ${selectedClass ? `<span class="photo-class-guide" aria-hidden="true"></span><span class="photo-class-badge">${escapeHtml(selectedClass)}</span>` : ''}
         <span class="photo-hint">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/>
           </svg>
-          Открыть полностью
+          ${selectedClass ? 'Открыть крупно' : 'Открыть полностью'}
         </span>
       </button>
 
@@ -550,10 +626,15 @@
     const shareBtn = card.querySelector('[data-share]');
     let imageFailed = false;
 
+    if (photoBtn && selectedClass) {
+      photoBtn.dataset.classRaw = String(classPos);
+    }
+
     if (photoImg) {
       const markLoaded = () => {
         photoImg.classList.add('is-loaded');
         photoBtn.classList.add('is-loaded');
+        if (selectedClass) fitClassPhoto(photoBtn, photoImg, classPos);
       };
 
       if (photoImg.complete && photoImg.naturalWidth > 0) {
@@ -569,6 +650,8 @@
         photoImg.remove();
         photoBtn.querySelector('.photo-shade')?.remove();
         photoBtn.querySelector('.photo-hint')?.remove();
+        photoBtn.querySelector('.photo-class-guide')?.remove();
+        photoBtn.querySelector('.photo-class-badge')?.remove();
 
         const fallback = document.createElement('span');
         fallback.className = 'photo-error';
@@ -606,11 +689,15 @@
   }
 
   function updateEmptyState() {
-    const groups = getGroups();
+    const groups = getVisibleGroups();
+    const allGroups = getGroups();
     const show = groups.length === 0 && !(state.loading && !state.items.length);
     dom.empty.hidden = !show;
 
     if (!show) return;
+
+    dom.emptyRetry.dataset.action = 'refresh';
+    dom.emptyRetry.textContent = 'Обновить';
 
     if (state.filter === 'changes') {
       dom.emptyTitle.textContent = 'Изменений пока нет';
@@ -623,6 +710,15 @@
       dom.emptyTitle.textContent = 'Не удалось загрузить';
       dom.emptyText.textContent = 'Проверьте интернет-соединение и попробуйте ещё раз.';
       dom.emptyRetry.hidden = false;
+      return;
+    }
+
+    if (!state.showAllDates && allGroups.length) {
+      dom.emptyTitle.textContent = 'На эти дни расписания нет';
+      dom.emptyText.textContent = 'Показаны только вчера, сегодня и завтра. Другие даты можно включить в настройках.';
+      dom.emptyRetry.hidden = false;
+      dom.emptyRetry.dataset.action = 'all-dates';
+      dom.emptyRetry.textContent = 'Показать другие даты';
       return;
     }
 
@@ -664,9 +760,26 @@
       return bTime - aTime;
     });
 
+    const todayIso = schoolToday().iso;
+    groups.forEach((group) => {
+      group.diff = group.target ? diffDays(group.target.iso, todayIso) : null;
+    });
+
     return state.filter === 'changes'
       ? groups.filter((group) => group.items.some((item) => item.isChange))
       : groups;
+  }
+
+  /*
+   * Короткая лента: по умолчанию только вчера, сегодня и завтра.
+   * Остальные даты включаются переключателем в настройках.
+   */
+  function getVisibleGroups() {
+    const groups = getGroups();
+    if (state.showAllDates) return groups;
+    return groups.filter((group) => (
+      group.diff !== null && group.diff >= -1 && group.diff <= 1
+    ));
   }
 
   function latestTime(group) {
@@ -712,6 +825,373 @@
     if (diff === 0) return { text: 'Сегодня', className: 'badge-today' };
     if (diff === 1) return { text: 'Завтра', className: 'badge-tomorrow' };
     return null;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Day navigation / class selection                                    */
+  /* ------------------------------------------------------------------ */
+
+  function initFeedNav() {
+    if (!dom.feed) return;
+
+    dom.feed.addEventListener('scroll', () => {
+      if (suppressFeedScroll) return;
+      window.clearTimeout(feedScrollTimer);
+      feedScrollTimer = window.setTimeout(updateActiveDayFromScroll, 90);
+    }, { passive: true });
+
+    let resizeTimer = 0;
+    window.addEventListener('resize', () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        dom.feed.querySelectorAll('.photo-btn.is-class').forEach((button) => {
+          const img = button.querySelector('img');
+          const raw = Number(button.dataset.classRaw);
+          if (img && Number.isFinite(raw)) fitClassPhoto(button, img, raw);
+        });
+      }, 150);
+    });
+  }
+
+  function renderDayNav(groups) {
+    if (!dom.dayNav) return;
+
+    if (!groups.length || groups.length < 2) {
+      dom.dayNav.replaceChildren();
+      return;
+    }
+
+    const ordered = [...groups].sort((a, b) => {
+      if (a.diff === null) return 1;
+      if (b.diff === null) return -1;
+      return a.diff - b.diff;
+    });
+
+    const fragment = document.createDocumentFragment();
+
+    ordered.forEach((group) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'day-tab';
+      button.setAttribute('role', 'tab');
+      button.dataset.key = group.key;
+      button.dataset.diff = group.diff === null ? '' : String(group.diff);
+      button.textContent = dayTabLabel(group);
+      button.addEventListener('click', () => {
+        state.currentDiff = group.diff;
+        scrollToGroup(group.key);
+      });
+      fragment.appendChild(button);
+    });
+
+    dom.dayNav.replaceChildren(fragment);
+    updateDayNavActive();
+  }
+
+  function dayTabLabel(group) {
+    if (group.diff === -1) return 'Вчера';
+    if (group.diff === 0) return 'Сегодня';
+    if (group.diff === 1) return 'Завтра';
+    if (group.diff === null || !group.target) return 'Без даты';
+    return group.target.short;
+  }
+
+  function scrollToGroup(key) {
+    const card = Array.from(dom.feed.children).find((child) => (
+      child.classList.contains('card') && child.dataset.key === key
+    ));
+
+    if (!card) return;
+
+    suppressFeedScroll = true;
+    dom.feed.scrollTo({
+      left: card.offsetLeft - dom.feed.clientLeft,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+
+    updateDayNavActive();
+
+    window.clearTimeout(feedScrollTimer);
+    feedScrollTimer = window.setTimeout(() => {
+      suppressFeedScroll = false;
+      updateActiveDayFromScroll();
+    }, 260);
+  }
+
+  function focusFeedCard(diff) {
+    const cards = Array.from(dom.feed.querySelectorAll('.card'));
+    if (!cards.length) return;
+
+    let card = null;
+    if (diff !== null && diff !== undefined) {
+      card = cards.find((item) => (
+        item.dataset.diff !== '' && Number(item.dataset.diff) === diff
+      )) || null;
+    }
+    if (!card) {
+      card = cards.find((item) => (
+        item.dataset.diff !== '' && Number(item.dataset.diff) === 0
+      )) || null;
+    }
+
+    // Если сегодняшней карточки нет — встаём на ближайшую по дате.
+    if (!card) {
+      let bestDiff = Infinity;
+      cards.forEach((item) => {
+        if (item.dataset.diff === '') return;
+        const distance = Math.abs(Number(item.dataset.diff));
+        if (distance < bestDiff) {
+          bestDiff = distance;
+          card = item;
+        }
+      });
+    }
+
+    card = card || cards[0];
+
+    state.currentDiff = card.dataset.diff === '' ? null : Number(card.dataset.diff);
+    suppressFeedScroll = true;
+    dom.feed.scrollTo({ left: card.offsetLeft - dom.feed.clientLeft, behavior: 'auto' });
+    updateDayNavActive();
+
+    window.setTimeout(() => {
+      suppressFeedScroll = false;
+    }, 80);
+  }
+
+  function updateActiveDayFromScroll() {
+    const cards = Array.from(dom.feed.querySelectorAll('.card'));
+    if (!cards.length) return;
+
+    const center = dom.feed.scrollLeft + dom.feed.clientWidth / 2;
+    let active = cards[0];
+    let best = Infinity;
+
+    cards.forEach((card) => {
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const distanceToCenter = Math.abs(cardCenter - center);
+      if (distanceToCenter < best) {
+        best = distanceToCenter;
+        active = card;
+      }
+    });
+
+    state.currentDiff = active.dataset.diff === '' ? null : Number(active.dataset.diff);
+    updateDayNavActive();
+  }
+
+  function updateDayNavActive() {
+    if (!dom.dayNav) return;
+
+    let activeButton = null;
+
+    dom.dayNav.querySelectorAll('.day-tab').forEach((button) => {
+      const diff = button.dataset.diff === '' ? null : Number(button.dataset.diff);
+      const active = diff === state.currentDiff;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      if (active) activeButton = button;
+    });
+
+    if (activeButton) {
+      const navRect = dom.dayNav.getBoundingClientRect();
+      const buttonRect = activeButton.getBoundingClientRect();
+      const left = buttonRect.left - navRect.left + dom.dayNav.scrollLeft -
+        (dom.dayNav.clientWidth - activeButton.offsetWidth) / 2;
+      dom.dayNav.scrollTo({ left: Math.max(0, left), behavior: 'auto' });
+    }
+  }
+
+  function initDateSettings() {
+    if (!dom.allDatesToggle) return;
+
+    dom.allDatesToggle.checked = state.showAllDates;
+    dom.allDatesToggle.addEventListener('change', () => {
+      state.showAllDates = dom.allDatesToggle.checked;
+
+      if (state.showAllDates) {
+        writeStorage(ALL_DATES_KEY, '1');
+      } else {
+        removeStorage(ALL_DATES_KEY);
+      }
+
+      state.currentDiff = 0;
+      state.focusToday = true;
+      render();
+      showToast(state.showAllDates
+        ? 'Показаны все даты'
+        : 'Показаны вчера, сегодня и завтра');
+    });
+  }
+
+  function initClasses() {
+    renderClassOptions();
+    populateLightboxClasses();
+    updateClassUi();
+    centerActiveClassChip();
+
+    dom.classReset.addEventListener('click', () => setSelectedClass(''));
+
+    if (dom.lightboxClassSelect) {
+      dom.lightboxClassSelect.addEventListener('change', () => {
+        setSelectedClass(dom.lightboxClassSelect.value, { silent: true });
+        updateLightboxClass();
+      });
+    }
+  }
+
+  function renderClassOptions() {
+    if (!dom.classOptions) return;
+
+    const fragment = document.createDocumentFragment();
+    CLASSES.forEach(({ name }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'class-chip';
+      button.dataset.className = name;
+      button.textContent = name;
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => {
+        setSelectedClass(state.selectedClass === name ? '' : name);
+      });
+      fragment.appendChild(button);
+    });
+
+    dom.classOptions.replaceChildren(fragment);
+  }
+
+  function populateLightboxClasses() {
+    if (!dom.lightboxClassSelect) return;
+
+    const options = ['<option value="">Все классы</option>']
+      .concat(CLASSES.map(({ name }) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`));
+    dom.lightboxClassSelect.innerHTML = options.join('');
+    dom.lightboxClassSelect.value = state.selectedClass;
+  }
+
+  function setSelectedClass(name, options = {}) {
+    const next = CLASS_BY_NAME.has(name) ? name : '';
+    if (next === state.selectedClass) {
+      if (dom.lightboxClassSelect) dom.lightboxClassSelect.value = next;
+      return;
+    }
+
+    state.selectedClass = next;
+
+    if (next) {
+      writeStorage(CLASS_KEY, next);
+    } else {
+      removeStorage(CLASS_KEY);
+    }
+
+    updateClassUi();
+    centerActiveClassChip();
+    render();
+
+    if (dom.lightboxClassSelect) dom.lightboxClassSelect.value = next;
+    if (activeLightboxItem) updateLightboxClass();
+
+    if (!options.silent) {
+      showToast(next ? `Класс ${next}` : 'Показаны все классы');
+    }
+  }
+
+  function updateClassUi() {
+    if (dom.classOptions) {
+      dom.classOptions.querySelectorAll('.class-chip').forEach((button) => {
+        const active = button.dataset.className === state.selectedClass;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    if (dom.classReset) {
+      dom.classReset.hidden = !state.selectedClass;
+    }
+
+    if (dom.classBar) {
+      dom.classBar.classList.toggle('has-class', Boolean(state.selectedClass));
+    }
+  }
+
+  function centerActiveClassChip() {
+    if (!dom.classOptions || !state.selectedClass) return;
+
+    const active = Array.from(dom.classOptions.querySelectorAll('.class-chip'))
+      .find((button) => button.dataset.className === state.selectedClass);
+
+    if (!active) return;
+
+    const left = active.offsetLeft - (dom.classOptions.clientWidth - active.offsetWidth) / 2;
+    dom.classOptions.scrollTo({ left: Math.max(0, left), behavior: 'auto' });
+  }
+
+  function readStoredClass() {
+    const stored = readStorage(CLASS_KEY) || '';
+    return CLASS_BY_NAME.has(stored) ? stored : '';
+  }
+
+  function getClassPosition(name) {
+    const item = CLASS_BY_NAME.get(name);
+    return item ? item.pos : 50;
+  }
+
+  function prefersReducedMotion() {
+    return document.documentElement.dataset.motion === 'reduced' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function fitVisibleClassPhotos() {
+    if (!dom.feed) return;
+
+    dom.feed.querySelectorAll('.photo-btn.is-class').forEach((button) => {
+      const img = button.querySelector('img');
+      const raw = Number(button.dataset.classRaw);
+      if (img && Number.isFinite(raw) && img.complete && img.naturalWidth) {
+        fitClassPhoto(button, img, raw);
+      }
+    });
+  }
+
+  /*
+   * При выбранном классе фото обрезается по ширине. Пересчитываем
+   * object-position так, чтобы нужная колонка оказалась по центру,
+   * и подгоняем ширину подсветки под реальную ширину колонки.
+   */
+  function fitClassPhoto(photoBtn, photoImg, rawPosition) {
+    if (!photoBtn || !photoImg || !photoBtn.classList.contains('is-class')) return;
+
+    const box = photoBtn.getBoundingClientRect();
+    const naturalWidth = photoImg.naturalWidth;
+    const naturalHeight = photoImg.naturalHeight;
+
+    if (!box.width || !box.height || !naturalWidth || !naturalHeight) return;
+
+    const renderedWidth = Math.max(box.width, box.height * (naturalWidth / naturalHeight));
+    const ratio = renderedWidth / box.width;
+    const position = clamp(rawPosition, 0, 100) / 100;
+
+    const objectPosition = ratio > 1.001
+      ? clamp(((position * ratio - 0.5) / (ratio - 1)) * 100, 0, 100)
+      : 50;
+
+    photoBtn.style.setProperty('--class-pos', `${objectPosition.toFixed(2)}%`);
+
+    // Колонка класса занимает около 3.2% ширины таблицы.
+    const visibleFraction = ratio > 0 ? 1 / ratio : 1;
+    const bandPercent = clamp(3.2 * ratio, 2.5, 30);
+    photoBtn.style.setProperty('--class-band', `${bandPercent.toFixed(2)}%`);
+
+    // Если колонка у края, центрировать её нельзя — подсвечиваем там, где она есть.
+    const leftFraction = (objectPosition / 100) * (1 - visibleFraction);
+    const guidePercent = clamp(((position - leftFraction) / visibleFraction) * 100, 2, 98);
+    photoBtn.style.setProperty('--class-guide', `${guidePercent.toFixed(2)}%`);
+
+    const backdrop = photoBtn.querySelector('.photo-backdrop');
+    if (backdrop) {
+      backdrop.style.backgroundPosition = `${objectPosition.toFixed(2)}% center`;
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -1229,7 +1709,17 @@
 
   function initRefresh() {
     dom.refreshBtn.addEventListener('click', () => loadSchedule({ manual: true }));
-    dom.emptyRetry.addEventListener('click', () => loadSchedule({ manual: true }));
+    dom.emptyRetry.addEventListener('click', () => {
+      if (dom.emptyRetry.dataset.action === 'all-dates') {
+        state.showAllDates = true;
+        writeStorage(ALL_DATES_KEY, '1');
+        if (dom.allDatesToggle) dom.allDatesToggle.checked = true;
+        state.focusToday = true;
+        render();
+        return;
+      }
+      loadSchedule({ manual: true });
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -1265,7 +1755,7 @@
     });
 
     dom.lightboxImg.addEventListener('load', () => {
-      dom.lightboxHint.textContent = 'Двигайте · щипок — масштаб';
+      updateLightboxLabels();
       if (initialZoomPending) {
         window.requestAnimationFrame(applyInitialZoom);
       }
@@ -1277,16 +1767,11 @@
     lastFocusedElement = document.activeElement;
     activeLightboxItem = item;
     initialZoomPending = true;
+    pendingClassZoom = state.selectedClass;
 
     dom.lightboxImg.src = item.imageUrl;
-    dom.lightboxImg.alt = item.target
-      ? `${item.isChange ? 'Изменения в расписании' : 'Расписание'} на ${item.target.label}`
-      : 'Расписание крупным планом';
-    dom.lightboxTitle.textContent = item.target
-      ? `${item.isChange ? 'Изменения' : 'Расписание'} · ${item.target.short}`
-      : 'Расписание';
     dom.lightboxTg.href = item.postUrl || CHANNEL_URL;
-    dom.lightboxHint.textContent = 'Двигайте · щипок — масштаб';
+    updateLightboxLabels();
 
     dom.lightbox.hidden = false;
     document.body.classList.add('lightbox-open');
@@ -1303,6 +1788,41 @@
     dom.lightboxClose.focus({ preventScroll: true });
   }
 
+  function updateLightboxLabels() {
+    if (!activeLightboxItem) return;
+
+    const item = activeLightboxItem;
+    const base = item.isChange ? 'Изменения' : 'Расписание';
+    const date = item.target ? ` · ${item.target.short}` : '';
+    const className = state.selectedClass ? ` · ${state.selectedClass}` : '';
+
+    dom.lightboxTitle.textContent = `${base}${date}${className}`;
+    dom.lightboxImg.alt = item.target
+      ? `${base} на ${item.target.label}${state.selectedClass ? `, ${state.selectedClass} класс` : ''}`
+      : 'Расписание крупным планом';
+
+    dom.lightboxHint.textContent = state.selectedClass
+      ? `Класс ${state.selectedClass} · двигайте · щипок — масштаб`
+      : 'Двигайте · щипок — масштаб';
+
+    if (dom.lightboxClassSelect) {
+      dom.lightboxClassSelect.value = state.selectedClass;
+    }
+  }
+
+  function updateLightboxClass() {
+    if (!activeLightboxItem) return;
+
+    pendingClassZoom = state.selectedClass;
+    initialZoomPending = true;
+    updateLightboxLabels();
+    resetZoom();
+
+    if (dom.lightboxImg.complete && dom.lightboxImg.naturalWidth) {
+      applyInitialZoom();
+    }
+  }
+
   function applyInitialZoom() {
     if (!initialZoomPending) return;
     initialZoomPending = false;
@@ -1311,6 +1831,21 @@
     const naturalWidth = dom.lightboxImg.naturalWidth;
 
     if (!naturalWidth || !rect.width) return;
+
+    const displayedWidth = dom.lightboxImg.offsetWidth || rect.width;
+
+    if (pendingClassZoom) {
+      // Приближаем выбранную колонку класса и ставим её в центр.
+      const position = getClassPosition(pendingClassZoom) / 100;
+      const scale = clamp((rect.width * 0.18) / (displayedWidth * 0.032), 2.2, 5.5);
+
+      zoom.scale = scale;
+      zoom.x = (0.5 - position) * displayedWidth * scale;
+      zoom.y = 0;
+      clampPan();
+      applyZoom();
+      return;
+    }
 
     const scale = clamp(naturalWidth / rect.width, 1, 2.5);
     if (scale <= 1.15) return;
@@ -1327,6 +1862,7 @@
     document.body.classList.remove('lightbox-open');
     activeLightboxItem = null;
     initialZoomPending = false;
+    pendingClassZoom = '';
     resetZoom();
 
     lightboxCloseTimer = window.setTimeout(() => {
