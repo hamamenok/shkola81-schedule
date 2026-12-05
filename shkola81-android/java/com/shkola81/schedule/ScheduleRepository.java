@@ -15,16 +15,25 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 
 /** Загрузка расписания и локальный кэш. */
 public final class ScheduleRepository {
 
+    /** Зеркало на GitHub Pages: работает там, где Cloudflare и Telegram заблокированы. */
+    public static final String MIRROR_URL =
+            "https://hamamenok.github.io/shkola81-schedule/data/schedule.json";
+    public static final String MIRROR_BASE =
+            "https://hamamenok.github.io/shkola81-schedule/";
     /** Публичный RSS-мост канала: работает даже там, где Telegram заблокирован. */
     public static final String RSS_URL = "https://tg.i-c-a.su/rss/shkila81";
     /** Прямая публичная веб-версия канала (резервный источник). */
@@ -59,15 +68,23 @@ public final class ScheduleRepository {
     public static Result fetch(Context context) {
         Exception firstError = null;
 
-        // 1. Прямая публичная веб-версия канала — быстрый путь, если Telegram доступен.
+        // 1. Зеркало на GitHub Pages — самый надёжный путь в заблокированных сетях.
         try {
-            List<ScheduleItem> items = fetchHtml();
-            if (!items.isEmpty()) return new Result(items, "t.me", null);
+            List<ScheduleItem> items = fetchMirror();
+            if (!items.isEmpty()) return new Result(items, "mirror", null);
         } catch (Exception e) {
             firstError = e;
         }
 
-        // 2. RSS-мост — работает и там, где Telegram заблокирован.
+        // 2. Прямая публичная веб-версия канала — быстрый путь, если Telegram доступен.
+        try {
+            List<ScheduleItem> items = fetchHtml();
+            if (!items.isEmpty()) return new Result(items, "t.me", null);
+        } catch (Exception e) {
+            if (firstError == null) firstError = e;
+        }
+
+        // 3. RSS-мост — работает и там, где Telegram заблокирован.
         try {
             List<ScheduleItem> items = fetchRss();
             if (!items.isEmpty()) return new Result(items, "RSS", null);
@@ -76,6 +93,83 @@ public final class ScheduleRepository {
         }
 
         return new Result(Collections.<ScheduleItem>emptyList(), null, firstError);
+    }
+
+    private static List<ScheduleItem> fetchMirror() throws Exception {
+        HttpURLConnection conn = open(MIRROR_URL, 5000, 15000);
+        try {
+            int code = conn.getResponseCode();
+            if (code != 200) {
+                throw new IOException("mirror HTTP " + code);
+            }
+            String json = readAll(conn.getInputStream());
+            return finalizeItems(parseMirror(json));
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static List<ScheduleItem> parseMirror(String json) throws Exception {
+        List<ScheduleItem> items = new ArrayList<>();
+        Object root = new org.json.JSONTokener(json).nextValue();
+        JSONArray array = root instanceof JSONObject
+                ? ((JSONObject) root).optJSONArray("items")
+                : (JSONArray) root;
+        if (array == null) return items;
+
+        for (int index = 0; index < array.length(); index++) {
+            JSONObject o = array.optJSONObject(index);
+            if (o == null) continue;
+
+            ScheduleItem item = new ScheduleItem();
+            item.id = o.optString("id", "");
+            item.title = o.optString("title", "");
+            item.imageUrl = resolveMirrorUrl(o.optString("imageUrl", ""));
+            item.thumbUrl = item.imageUrl;
+            item.postUrl = o.optString("postUrl", CHANNEL_URL);
+            item.publishedMs = parseIsoMs(o.optString("publishedAt", ""));
+            item.parseDateFromTitle();
+
+            if (item.publishedMs == 0L && item.hasTargetDate()) {
+                item.publishedMs = item.targetDateMs();
+            }
+
+            items.add(item);
+        }
+
+        return items;
+    }
+
+    private static String resolveMirrorUrl(String url) {
+        if (url == null || url.isEmpty()) return "";
+        if (url.startsWith("http://") || url.startsWith("https://")) return url;
+        return MIRROR_BASE + (url.startsWith("/") ? url.substring(1) : url);
+    }
+
+    private static long parseIsoMs(String value) {
+        if (value == null || value.isEmpty()) return 0L;
+
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+                "yyyy-MM-dd'T'HH:mm:ssXXX",
+                "yyyy-MM-dd'T'HH:mm:ss",
+                "yyyy-MM-dd",
+        };
+
+        for (String pattern : patterns) {
+            try {
+                SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.US);
+                if (!pattern.equals("yyyy-MM-dd'T'HH:mm:ss")) {
+                    format.setTimeZone(TimeZone.getTimeZone("UTC"));
+                }
+                Date date = format.parse(value);
+                if (date != null) return date.getTime();
+            } catch (Exception ignored) {
+                // Пробуем следующий формат.
+            }
+        }
+
+        return 0L;
     }
 
     private static List<ScheduleItem> fetchRss() throws Exception {

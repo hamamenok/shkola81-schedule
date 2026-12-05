@@ -165,7 +165,8 @@ public class MainActivity extends Activity {
         if (last > 0) {
             if (source == null) source = ScheduleRepository.lastSource(this);
             String src = source == null ? "@shkila81"
-                    : ("t.me".equals(source) ? "источник: t.me" : "источник: RSS-мост");
+                    : ("t.me".equals(source) ? "источник: t.me"
+                    : ("mirror".equals(source) ? "источник: зеркало" : "источник: RSS-мост"));
             footer.setText("Обновлено: " + Utils.formatUpdated(last) + " • " + src);
         } else {
             footer.setText(R.string.from_telegram);
