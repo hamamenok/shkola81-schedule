@@ -1,12 +1,12 @@
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL_CACHE = `shkola81-shell-${VERSION}`;
 const RUNTIME_CACHE = `shkola81-runtime-${VERSION}`;
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=8',
-  './app.js?v=8',
+  './style.css?v=9',
+  './app.js?v=9',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -42,6 +42,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Снимок расписания всегда берём из сети, чтобы не показывать устаревшие данные.
+  if (url.pathname.endsWith('/data/schedule.json')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstNavigation(request));

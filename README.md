@@ -5,7 +5,12 @@ Telegram-канал [@shkila81](https://t.me/shkila81). Приложение н�
 показываются только те расписания и изменения, которые опубликовала школа.
 
 - Сайт: https://shkola81-schedule.pages.dev
+- Зеркало (GitHub Pages): https://hamamenok.github.io/shkola81-schedule/
 - API: https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule
+
+> Зеркало нужно на случай, если провайдер блокирует домены Cloudflare.
+> Оно полностью статическое: GitHub Action каждые 20 минут забирает публикации
+> из Telegram и кладёт снимок в `data/schedule.json`.
 
 ## Возможности
 
@@ -21,8 +26,10 @@ Telegram-канал [@shkila81](https://t.me/shkila81). Приложение н�
 
 - `web/` — статическое приложение (HTML, CSS, JS, manifest, service worker, иконки).
 - `worker/` — Cloudflare Worker, который парсит Telegram-канал и отдаёт JSON API.
+- `scripts/fetch-schedule.mjs` — общий парсер для воркера и GitHub Pages.
 - `shkola81-android/` — Android-клиент.
 - `.github/workflows/deploy.yml` — деплой Worker и Pages при push в `main`.
+- `.github/workflows/pages.yml` — зеркало на GitHub Pages, обновляется по расписанию.
 
 ## Локальный запуск
 
@@ -42,4 +49,9 @@ Push в `main` запускает GitHub Actions. В настройках реп
 - `CLOUDFLARE_API_TOKEN` — токен с правами Cloudflare Pages и Workers Scripts.
 - `CLOUDFLARE_ACCOUNT_ID` — идентификатор аккаунта Cloudflare.
 
-Подробности — в [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md).
+Зеркало на GitHub Pages настраивается без секретов: `Settings → Pages → Source:
+GitHub Actions`. Cron-запуск `Deploy mirror to GitHub Pages` обновляет данные.
+Снимок расписания для Cloudflare Pages (`data/schedule.json`) собирается тем же
+скриптом при деплое и используется как резерв, если API недоступен.
+
+Подробности по Cloudflare — в [CLOUDFLARE_SETUP.md](CLOUDFLARE_SETUP.md).

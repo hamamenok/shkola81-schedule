@@ -1,7 +1,10 @@
 (() => {
   'use strict';
 
-  const API_URL = 'https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule';
+  const WORKER_API = 'https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule';
+  const STATIC_API = 'data/schedule.json';
+  const IS_GITHUB_PAGES = /\.github\.io$/i.test(window.location.hostname);
+  const API_SOURCES = IS_GITHUB_PAGES ? [STATIC_API, WORKER_API] : [WORKER_API, STATIC_API];
   const CACHE_KEY = 'shkola81_schedule_cache_v3';
   const THEME_KEY = 'shkola81_theme';
   const ACCENT_KEY = 'shkola81_accent';
@@ -191,29 +194,8 @@
       dom.empty.hidden = true;
     }
 
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
-
     try {
-      const response = await fetch(`${API_URL}?t=${Date.now()}`, {
-        cache: 'no-store',
-        signal: controller.signal,
-        headers: { Accept: 'application/json' },
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const payload = await response.json();
-      const rawItems = Array.isArray(payload)
-        ? payload
-        : (Array.isArray(payload?.items) ? payload.items : []);
-      const items = normalizeItems(rawItems);
-
-      if (!items.length) {
-        throw new Error('empty');
-      }
+      const items = await fetchFirstAvailableSchedule();
 
       state.items = items;
       state.error = false;
@@ -247,11 +229,49 @@
       updateHero();
       updateStatus();
     } finally {
-      window.clearTimeout(timeout);
       state.loading = false;
       updateLoadingUi();
       updateStatus();
     }
+  }
+
+  async function fetchFirstAvailableSchedule() {
+    let lastError = null;
+
+    for (const source of API_SOURCES) {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 9000);
+
+      try {
+        const response = await fetch(`${source}?t=${Date.now()}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const payload = await response.json();
+        const rawItems = Array.isArray(payload)
+          ? payload
+          : (Array.isArray(payload?.items) ? payload.items : []);
+        const items = normalizeItems(rawItems);
+
+        if (!items.length) {
+          throw new Error('empty');
+        }
+
+        return items;
+      } catch (error) {
+        lastError = error;
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }
+
+    throw lastError || new Error('schedule is unavailable');
   }
 
   function normalizeItems(rawItems) {

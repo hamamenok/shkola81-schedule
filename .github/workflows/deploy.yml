@@ -24,6 +24,10 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy --config worker/wrangler.toml
 
+      - name: Build schedule snapshot for fallback
+        continue-on-error: true
+        run: node scripts/fetch-schedule.mjs --out web/data/schedule.json
+
       - name: Deploy Pages
         uses: cloudflare/wrangler-action@v3
         with:
