@@ -1,12 +1,12 @@
-﻿const VERSION = 'v11';
+﻿const VERSION = 'v12';
 const SHELL_CACHE = `shkola81-shell-${VERSION}`;
 const RUNTIME_CACHE = `shkola81-runtime-${VERSION}`;
 
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=11',
-  './app.js?v=11',
+  './style.css?v=12',
+  './app.js?v=12',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
