@@ -6,11 +6,13 @@
   <meta name="description" content="Актуальное расписание школы №81 в Нижнем Тагиле. Публикации из Telegram-канала @shkila81.">
   <meta name="theme-color" content="#f2f5fa">
   <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.telesco.pe; connect-src 'self' https://shkola81-schedule-worker.morennoaroslav.workers.dev; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
   <title>Расписание · Школа №81</title>
 
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icon-192.png">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -104,6 +106,14 @@
         </div>
       </section>
 
+      <section class="class-bar" id="class-bar" aria-label="Выбор класса">
+        <div class="class-bar-head">
+          <span class="class-bar-label">Мой класс</span>
+          <button class="class-reset" id="class-reset" type="button">Все классы</button>
+        </div>
+        <div class="class-scroll" id="class-options" role="group" aria-label="Класс"></div>
+      </section>
+
       <div class="offline-banner" id="offline-banner" hidden>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m2 2 20 20"/>
@@ -131,6 +141,8 @@
         <span class="live-dot" id="live-dot" aria-hidden="true"></span>
         <span id="updated-text">Обновление…</span>
       </div>
+
+      <div class="day-nav" id="day-nav" role="tablist" aria-label="Дни"></div>
 
       <div class="feed" id="feed" aria-live="polite"></div>
 
@@ -204,6 +216,16 @@
         </section>
 
         <section class="settings-group">
+          <label class="settings-row" for="alldates-toggle">
+            <span class="settings-row-text">
+              <strong>Показывать другие даты</strong>
+              <small>Кроме вчера, сегодня и завтра. По умолчанию лента короткая</small>
+            </span>
+            <input type="checkbox" id="alldates-toggle" class="switch">
+          </label>
+        </section>
+
+        <section class="settings-group">
           <h3 class="settings-label">Расписание звонков</h3>
           <div class="bell-list" id="bell-list"></div>
           <p class="settings-note">По звонкам работает виджет текущего урока.</p>
@@ -224,7 +246,7 @@
             Telegram-канала <a href="https://t.me/shkila81" target="_blank" rel="noopener">@shkila81</a>.
             Уроки не выдумываются: приложение показывает только то, что опубликовала школа.
           </p>
-          <p class="about-meta">Версия 2.1 · <span id="about-updated">данные обновляются автоматически</span></p>
+          <p class="about-meta">Версия 2.2 · <span id="about-updated">данные обновляются автоматически</span></p>
           <a class="settings-action about-download" href="download/Raspisanie81.apk" download>Скачать приложение для Android</a>
         </section>
       </div>
@@ -250,6 +272,11 @@
       <img id="lightbox-img" src="" alt="Расписание крупным планом" draggable="false">
     </div>
 
+    <div class="lightbox-class-row">
+      <label class="lightbox-class-label" for="lightbox-class-select">Класс</label>
+      <select class="lightbox-class-select" id="lightbox-class-select"></select>
+    </div>
+
     <div class="lightbox-bottom">
       <span class="lightbox-hint" id="lightbox-hint">Двигайте · щипок — масштаб</span>
       <button class="lightbox-share" id="lightbox-share" type="button">
@@ -264,6 +291,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=12" defer></script>
+  <script src="app.js?v=13" defer></script>
 </body>
 </html>
