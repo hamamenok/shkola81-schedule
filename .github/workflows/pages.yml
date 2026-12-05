@@ -30,13 +30,22 @@ jobs:
         with:
           node-version: 20
 
-      - name: Build site with fresh schedule
-        run: node scripts/fetch-schedule.mjs --site _site
+      - name: Fetch schedule
+        run: node scripts/fetch-schedule.mjs --out .cache/schedule.json
+
+      - name: Restore image cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/images
+          key: schedule-images-${{ hashFiles('.cache/schedule.json') }}
+          restore-keys: |
+            schedule-images-
+
+      - name: Build site
+        run: node scripts/fetch-schedule.mjs --site _site --input .cache/schedule.json --images .cache/images
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

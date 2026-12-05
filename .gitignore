@@ -6,6 +6,7 @@ worker/.wrangler/
 
 # Снимок расписания генерируется при сборке
 web/data/
+.cache/
 
 # Node
 node_modules/
