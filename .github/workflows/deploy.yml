@@ -25,10 +25,8 @@ jobs:
           command: deploy --config worker/wrangler.toml
 
       - name: Deploy Pages
-        uses: cloudflare/pages-action@v1
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: shkola81-schedule
-          directory: web
-          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+          command: pages deploy web --project-name shkola81-schedule --branch main
