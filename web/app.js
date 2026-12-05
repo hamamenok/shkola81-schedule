@@ -1,11 +1,11 @@
-(() => {
+﻿(() => {
   'use strict';
 
   const WORKER_API = 'https://shkola81-schedule-worker.morennoaroslav.workers.dev/api/schedule';
   const STATIC_API = 'data/schedule.json';
   const IS_GITHUB_PAGES = /\.github\.io$/i.test(window.location.hostname);
   const API_SOURCES = IS_GITHUB_PAGES ? [STATIC_API, WORKER_API] : [WORKER_API, STATIC_API];
-  const CACHE_KEY = 'shkola81_schedule_cache_v3';
+  const CACHE_KEY = 'shkola81_schedule_cache_v4';
   const THEME_KEY = 'shkola81_theme';
   const ACCENT_KEY = 'shkola81_accent';
   const MOTION_KEY = 'shkola81_motion';

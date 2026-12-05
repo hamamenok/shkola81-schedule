@@ -33,11 +33,16 @@ jobs:
       - name: Fetch schedule
         run: node scripts/fetch-schedule.mjs --out .cache/schedule.json
 
+      - name: Image cache key
+        id: images
+        run: |
+          node -e "const d = require('./.cache/schedule.json'); const c = require('crypto'); const h = c.createHash('sha1').update(JSON.stringify(d.items.map(i => [i.id, i.imageUrl]))).digest('hex').slice(0, 16); process.stdout.write('hash=' + h + '\n');" >> "$GITHUB_OUTPUT"
+
       - name: Restore image cache
         uses: actions/cache@v4
         with:
           path: .cache/images
-          key: schedule-images-${{ hashFiles('.cache/schedule.json') }}
+          key: schedule-images-${{ steps.images.outputs.hash }}
           restore-keys: |
             schedule-images-
 
